@@ -29,7 +29,11 @@ const rect = (x, y, w, d, angle, h) => ({
 });
 const deck = rect(228, 345, 376, 268, -19, 17),
   walls = custom
-    ? custom.objects.map(([name, x, y, w, d, h, t]) => rect(x, y, w, d, t, h))
+    ? custom.objects.flatMap(([name, x, y, w, d, h, t]) =>
+        custom.surfaces && name === "laptop"
+          ? [rect(x, y - d / 2, w, 9, 0, h), rect(x, y, w, d, 0, 12)]
+          : [rect(x, y, w, d, t, h)],
+      )
     : [
         rect(184, 218, 384, 20, -19, 250),
         rect(644, 119, 177, 264, 31, 35),

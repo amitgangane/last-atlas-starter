@@ -2,11 +2,12 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/check.mjs && node tests/check-scale.mjs && node tests/scan.mjs",
+    "test": "node tests/check.mjs && node tests/check-scale.mjs && node tests/scan.mjs && node tests/projection.mjs",
     "benchmark": "node tests/bench.mjs 10",
     "start": "npm run build && python3 -m http.server 8080 --bind 127.0.0.1 --directory dist"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "esbuild": "^0.28.2",
     "three": "^0.188.0"
   },

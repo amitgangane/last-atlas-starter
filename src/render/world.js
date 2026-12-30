@@ -1,3 +1,4 @@
+import { projected } from "./project.js";
 import D, { custom } from "../game/layout.mjs";
 export let glass, ground, alloy;
 import * as T from "three";
@@ -162,10 +163,10 @@ ground = panel(
   s,
 );
 if (custom) {
-  if (D.colors) {
+  if (D.colors && !D.table) {
     ground.material.color.setHex(D.base);
   } else {
-    const texture = new T.TextureLoader().load(DESK_IMAGE);
+    const texture = new T.TextureLoader().load(D.table || DESK_IMAGE);
     texture.colorSpace = T.SRGBColorSpace;
     ground.material.map = texture;
     ground.material.color.setHex(0xffffff);
@@ -173,17 +174,19 @@ if (custom) {
   for (const [index, [name, x, y, w, d, h, t]] of D.objects.entries()) {
     const prop = group(props, x, y, 0);
     prop.rotation.y = (-t * Math.PI) / 180;
-    round(
-      prop,
-      w,
-      h,
-      d,
-      Math.min(5, w / 4, h / 4, d / 4),
-      D.colors?.[index] ?? name,
-      0,
-      0,
-      h / 2,
-    );
+    if (D.surfaces) projected(prop, D.surfaces[index], w, d, h, name);
+    else
+      round(
+        prop,
+        w,
+        h,
+        d,
+        Math.min(5, w / 4, h / 4, d / 4),
+        D.colors?.[index] ?? name,
+        0,
+        0,
+        h / 2,
+      );
     shadow(prop, w, d, 4, 5, 0.5);
   }
 } else {

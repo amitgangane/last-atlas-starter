@@ -2446,6 +2446,6 @@ if (custom?.colors) {
     "My desk · " + custom.objects.length + " props";
   const scan = document.createElement("button");
   scan.textContent = "New scan";
-  scan.onclick = () => window.parent.location.reload();
+  scan.onclick = () => window.parent.location.assign("./scan.html");
   document.getElementById("screenTools").append(scan);
 }

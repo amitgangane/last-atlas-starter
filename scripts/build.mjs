@@ -73,3 +73,14 @@ writeFileSync(
       "</script>",
   ),
 );
+await build({
+  entryPoints: ["src/ui/inference.js"],
+  outfile: "dist/inference.js",
+  bundle: true,
+  format: "esm",
+  minify: true,
+});
+for (const ext of ["wasm", "mjs"]) {
+  const f = "ort-wasm-simd-threaded.jsep." + ext;
+  cpSync("node_modules/onnxruntime-web/dist/" + f, "dist/" + f);
+}

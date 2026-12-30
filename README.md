@@ -2,11 +2,11 @@
 
 Turn a desk into a miniature 6v6 browser shooter. Play with the included toy soldiers, switch between third person and overhead, or build a version with your own desk footage and character.
 
-## [Try the automatic map maker](https://last-atlas-v52-desk.vercel.app/maker/scan.html)
+## [Try the automatic map maker](https://last-atlas-v52-desk.vercel.app/ai/scan.html)
 
 Choose a short overhead video, check the cover preview and tap **Play my map**. No corner selection or code required. Local builds include [scan.html](http://localhost:8080/scan.html). The default index opens the demo.
 
-The beta detects contrasting shapes and estimates cover using one selected frame. It works best with distinct objects on a plain desk. [Filming tips and limitations](docs/DESK.md).
+The beta runs object detection and relative depth estimation in your browser, projects photo textures onto surfaces and falls back to simple color regions when needed. It works best with distinct objects on a plain desk. [Filming tips and limitations](docs/DESK.md).
 
 ## Play locally
 
