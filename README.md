@@ -1,6 +1,10 @@
 # Last Atlas · Desk Division
 
-Turn a desk into a miniature 6v6 browser shooter. Play with the included toy soldiers, switch between third person and overhead, or build a version with your own desk footage and character.
+**[Play Last Atlas in your browser](https://last-atlas-v52-desk.vercel.app/multiview/)**
+
+The live game features the reconstructed desk and animated soldiers. This starter includes toy soldiers so you can build your own version without the original assets.
+
+Turn a desk into a miniature 6v6 browser shooter. Switch between third person and overhead, or build a version with your own desk footage and character.
 
 ## [Try the automatic map maker](https://last-atlas-v52-desk.vercel.app/ai/scan.html)
 
