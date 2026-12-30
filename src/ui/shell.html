@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Last Atlas">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b141c"><link rel="manifest" href="./app.webmanifest">
+<link rel="apple-touch-icon" href="./icon.png"><title>Last Atlas V5.7.2 · Desk Division</title>
+<style>
+html,body{margin:0;background:#0b141c;overflow:hidden;overscroll-behavior:none;touch-action:none;height:100%}
+#field{position:fixed;top:0;left:0;width:100vw;height:100dvh;border:none;transform-origin:0 0;display:block}
+#field.wide{transform:translateX(var(--edge)) rotate(90deg)}
+#insets{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+</style>
+<body><div id="insets"></div><iframe id="field" allow="fullscreen; autoplay" allowfullscreen title="Last Atlas"></iframe>
+<script>
+const field=document.querySelector('#field')
+let manual=false
+try{manual=localStorage.atlasLandscape==='yes'}catch{}
+const installed=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches
+// An installed game always starts wide, regardless of the last browser preference.
+if(installed())manual=true
+function layout(){
+ const app=installed(),tall=innerHeight>innerWidth,rotate=manual&&tall
+ // A standalone iPhone can report the viewport minus the status bar even
+ // when the black-translucent document extends behind it. Never expand a browser tab.
+ const ios=/iPhone|iPod/.test(navigator.userAgent)
+ const sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height)
+ const fullPhone=app&&ios&&Math.abs(Math.min(innerWidth,innerHeight)-sw)<4&&
+    Math.abs(Math.max(innerWidth,innerHeight)-sh)<110
+ const w=fullPhone?(tall?sw:sh):innerWidth,h=fullPhone?(tall?sh:sw):innerHeight
+ field.style.width=(rotate?h:w)+'px'
+ field.style.height=(rotate?w:h)+'px'
+ field.style.setProperty('--edge',w+'px')
+ field.classList.toggle('wide',rotate)
+ const b=field.contentDocument?.body
+ if(!b)return
+ b.classList.toggle('turned',rotate)
+ const safe=getComputedStyle(document.querySelector('#insets'))
+ for(const [p,side] of Object.entries(rotate?{left:'top',right:'bottom',bottom:'left',top:'right'}:{left:'left',top:'top',right:'right',bottom:'bottom'})){
+  const inset=parseFloat(safe.getPropertyValue('padding-'+side))||0
+  const missing=rotate&&p==='right'?Math.max(0,h-innerHeight):0
+  b.style.setProperty('--safe-'+p,Math.max(inset,missing)+'px')
+ }
+ field.contentWindow.displayState?.(manual,rotate,!!document.fullscreenElement||installed())
+}
+window.flipAtlas=()=>{
+ manual=!manual
+ if(!installed())try{localStorage.atlasLandscape=manual?'yes':'no'}catch{}
+ layout()
+}
+window.fillAtlas=async()=>{
+ if(document.fullscreenElement){await document.exitFullscreen();return true}
+ if(installed())return true
+ try{
+  if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)return false
+  await document.documentElement.requestFullscreen({navigationUI:'hide'})
+  try{await screen.orientation.lock('landscape')}catch{}
+  return true
+ }catch{return false}
+}
+function launch(){
+ if(installed()){
+  manual=true
+  try{screen.orientation?.lock?.('landscape')?.catch(()=>{})}catch{}
+ }
+ layout()
+}
+field.onload=launch
+window.addEventListener("orientationchange",()=>setTimeout(layout,350))
+window.addEventListener('pageshow',launch)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)launch()})
+for(const e of ['resize','orientationchange','fullscreenchange'])window.addEventListener(e,()=>requestAnimationFrame(layout))
+window.visualViewport?.addEventListener('resize',layout)
+layout()
+field.srcdoc=GAME_DOCUMENT
+</script></body></html>

@@ -1,0 +1,35 @@
+import { mobileScale } from "../src/render/adaptive.mjs";
+import assert from "node:assert/strict";
+const auto = mobileScale();
+function sample(fps, seconds) {
+  for (let i = 0; i < fps * seconds; i++) auto.tick(1 / fps);
+}
+assert.equal(auto.ratio, 1.5);
+auto.tick(5);
+assert.equal(auto.ratio, 1.5);
+sample(24, 5);
+assert.equal(auto.ratio, 1.1);
+sample(60, 21);
+assert.equal(auto.ratio, 2);
+sample(50, 10);
+assert.equal(auto.ratio, 2);
+auto.select("Smooth");
+sample(60, 20);
+assert.equal(auto.ratio, 1.25);
+auto.select("Sharp");
+sample(27, 10);
+assert.equal(auto.ratio, 1.5);
+auto.select("Auto");
+assert.equal(auto.ratio, 1.5);
+console.log("Passed adaptive recovery, stability, pause and profile limits");
+sample(30, 30);
+assert.equal(auto.ratio, 1.5);
+assert.ok(auto.reduced);
+sample(22, 7);
+assert.equal(auto.ratio, 1.1);
+sample(30, 10);
+assert.equal(auto.ratio, 1.5);
+sample(60, 16);
+assert.equal(auto.ratio, 2);
+assert(!auto.reduced);
+console.log("30 Hz pacing, overload and recovery passed");

@@ -1,0 +1,17 @@
+node_modules/
+.vercel/
+.env*
+.DS_Store
+*.jpg
+*.mov
+*.fbx
+*.glb
+gamebundle.js
+game.html
+play.html
+node_modules
+
+/local/
+/dist/
+*.pyc
+__pycache__/

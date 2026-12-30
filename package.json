@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node tests/check.mjs && node tests/check-scale.mjs",
+    "benchmark": "node tests/bench.mjs 10",
+    "start": "npm run build && python3 -m http.server 8080 --bind 127.0.0.1 --directory dist"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "name": "last-atlas-starter",
+  "type": "module"
+}
