@@ -71,5 +71,6 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)launch()})
 for(const e of ['resize','orientationchange','fullscreenchange'])window.addEventListener(e,()=>requestAnimationFrame(layout))
 window.visualViewport?.addEventListener('resize',layout)
 layout()
-field.srcdoc=GAME_DOCUMENT
+window.startAtlas=()=>{field.srcdoc=GAME_DOCUMENT}
+if(!document.getElementById("maker"))window.startAtlas()
 </script></body></html>

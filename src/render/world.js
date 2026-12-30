@@ -162,14 +162,28 @@ ground = panel(
   s,
 );
 if (custom) {
-  const texture = new T.TextureLoader().load(DESK_IMAGE);
-  texture.colorSpace = T.SRGBColorSpace;
-  ground.material.map = texture;
-  ground.material.color.setHex(0xffffff);
-  for (const [name, x, y, w, d, h, t] of D.objects) {
+  if (D.colors) {
+    ground.material.color.setHex(D.base);
+  } else {
+    const texture = new T.TextureLoader().load(DESK_IMAGE);
+    texture.colorSpace = T.SRGBColorSpace;
+    ground.material.map = texture;
+    ground.material.color.setHex(0xffffff);
+  }
+  for (const [index, [name, x, y, w, d, h, t]] of D.objects.entries()) {
     const prop = group(props, x, y, 0);
     prop.rotation.y = (-t * Math.PI) / 180;
-    round(prop, w, h, d, Math.min(5, w / 4, h / 4, d / 4), name, 0, 0, h / 2);
+    round(
+      prop,
+      w,
+      h,
+      d,
+      Math.min(5, w / 4, h / 4, d / 4),
+      D.colors?.[index] ?? name,
+      0,
+      0,
+      h / 2,
+    );
     shadow(prop, w, d, 4, 5, 0.5);
   }
 } else {

@@ -55,3 +55,21 @@ console.log(
   desk ? "custom desk" : "demo desk",
   local("soldier.glb") ? "custom soldier" : "toy soldier",
 );
+const scanner = await build({
+  entryPoints: ["src/ui/scanner.js"],
+  bundle: true,
+  minify: true,
+  write: false,
+});
+writeFileSync(
+  "dist/scan.html",
+  file("dist/index.html").replace(
+    "<body>",
+    () =>
+      "<body>" +
+      file("src/ui/scanner.html") +
+      "<script>" +
+      scanner.outputFiles[0].text +
+      "</script>",
+  ),
+);

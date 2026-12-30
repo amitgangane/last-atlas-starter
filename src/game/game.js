@@ -2440,3 +2440,12 @@ soldiers()
     console.error(e);
     text("launch", "Load failed");
   });
+
+if (custom?.colors) {
+  document.querySelector("#location h3").textContent =
+    "My desk · " + custom.objects.length + " props";
+  const scan = document.createElement("button");
+  scan.textContent = "New scan";
+  scan.onclick = () => window.parent.location.reload();
+  document.getElementById("screenTools").append(scan);
+}

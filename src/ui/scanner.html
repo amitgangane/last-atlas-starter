@@ -1,0 +1,33 @@
+<style>
+#maker{z-index:2;position:fixed;inset:0;overflow:auto;touch-action:pan-y;background:radial-gradient(ellipse at top,#203e51,#08121b 76%);color:#f1f6fb;font:16px/1.45 system-ui;display:grid;justify-items:center;align-items:safe center}
+#maker article{width:min(88vw,550px);padding: max(24px,env(safe-area-inset-top)) 0 max(30px,env(safe-area-inset-bottom))}
+#maker h1{font:italic 900 clamp(36px,8vw,60px)/1 Arial;letter-spacing:-2px;margin:16px 0}
+#maker small{font:bold 12px monospace;letter-spacing:2px;color:#67dfff}
+#maker p{color:#c0d3df}
+#maker label,#maker button{position:relative;display:inline-block;background:#213646;color:white;border:1px solid #668092;border-radius:10px;font:bold 16px system-ui;cursor:pointer;padding:13px 18px;margin:4px 3px 4px 0}
+#maker #playMap,#maker:has(#playMap[hidden]) label{background:#ffc054;color:#17191b;border-color:#ffc054}
+#maker [hidden]{display:none}
+#clip{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+#preview{width:100%;max-height:38vh;object-fit:contain;border-radius:10px}
+#maker #status{color:#ffda91;font-size:14px}
+#maker a{color:#96b9ce;font-size:14px}
+@media(orientation:landscape) and (max-height:520px){
+#maker article{width:80vw;max-width:780px;padding:12px 0}
+#maker h1{font-size:32px;margin:8px 0}
+#maker p{margin:9px 0;font-size:14px}
+#maker article:has(#preview:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+#maker article:has(#preview:not([hidden]))>*:not(canvas){grid-column:2}
+#maker #preview{grid-column:1;grid-row:1/9;align-self:center;max-height:64vh}
+#maker article:has(#preview:not([hidden])) h1,#maker article:has(#preview:not([hidden])) p:first-of-type{display:none}
+}
+</style>
+<section id="maker"><article>
+<small>LAST ATLAS &nbsp; / &nbsp; MAP MAKER · BETA</small>
+<h1>PLAY YOUR DESK</h1>
+<p>Film straight down for 5–10 seconds. Fill the frame with the desktop. Leave space between objects and use a plain surface.</p>
+<canvas id="preview" width="580" height="365" hidden></canvas>
+<p role="status" id="status">Your video stays on this device. Shapes and heights are approximate.</p>
+<button hidden id="playMap">Play my map</button><label>Choose video<input id="clip" aria-label="Choose video" type="file" accept="video/*"></label>
+<button id="demo">Try demo</button>
+<p><a href="./index.html">Open starter without scanning</a></p>
+</article></section>

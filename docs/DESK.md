@@ -2,7 +2,15 @@
 
 Record a slow sweep in even light. Include a steady overhead view showing all four corners. For best results start with an empty surface, then record your objects in place for reference. Hide documents, screens, faces and reflections. Keep the video outside the repository.
 
-## Get a frame
+## Automatic browser workflow
+
+Visit [Map Maker](https://last-atlas-v52-desk.vercel.app/maker/scan.html) or open /scan.html on your development server. Record 5–10 seconds straight down with the desk surface filling the frame. Leave gaps around objects and between them. Tap Choose video and pick a clip your browser can decode. Try H.264 MP4 if decoding fails.
+
+The scanner checks ten small frames. It estimates the most common surface color, groups connected regions by contrast and saturation, and fits rotated boxes to them. It chooses a frame and reserves clear zones for players. Gold outlines indicate taller cover and white outlines indicate lower obstacles. Tap Play my map, choose a mode and tap Deploy. Reload to start over.
+
+All scanning runs in your browser. The map uses estimated colors and dimensions. The scanner sends no footage to a server and saves no map after reload. It does not classify object names or measure depth. Busy patterns, shadows, off-angle shots and touching objects can cause extra or missing boxes. For more precise placement and an actual photo texture, use the manual workflow below.
+
+## Manual workflow · Get a frame
 
 From the project root install Python 3, NumPy and OpenCV in a virtual environment. For example on macOS or Linux run
 

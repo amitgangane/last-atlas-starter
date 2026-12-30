@@ -71,6 +71,21 @@ export const floor = (a) => {
 const blocked = (a, b, p = 11) => walls.some((o) => hit(a, b, o, p) <= 1);
 const inside = (a) =>
   a.x >= 0 && a.x <= 1120 && a.y >= -40 && a.y <= 650 && !blocked(a, a);
+function clearSpot(origin, radius) {
+  let best = pt(560, 10),
+    cost = Infinity;
+  if (!blocked(origin, origin, radius)) return origin;
+  for (let x = 100; x <= 1020; x += 24)
+    for (let y = 20; y <= 600; y += 24) {
+      const q = pt(x, y),
+        d = dist(q, origin);
+      if (d < cost && !blocked(q, q, radius)) {
+        best = q;
+        cost = d;
+      }
+    }
+  return best;
+}
 const nodes = [];
 for (let o of walls)
   for (let i of [-1, 1])
@@ -88,6 +103,7 @@ for (let k in nodes)
     for (let j in nodes)
       costs[i][j] = Math.min(costs[i][j], costs[i][k] + costs[k][j]);
 function nearest(a) {
+  if (!nodes.length) return bases[0];
   return nodes.reduce((b, n) => (dist(a, n) < dist(a, b) ? n : b));
 }
 function nav(a, b) {
@@ -163,6 +179,8 @@ export class Round {
       [385, 66],
       [927, 125],
     ].map(([x, y]) => ({ ...pt(x, y), hp: 26, barrel: true }));
+    if (custom)
+      for (const drum of this.barrels) Object.assign(drum, clearSpot(drum, 18));
     for (let i = 0; i < 12; i++) {
       let a = {
         id: i,
@@ -186,6 +204,7 @@ export class Round {
         cd: 2,
         kills: 0,
       });
+      if (custom) Object.assign(a, clearSpot(a, 48));
       this.units.push(a);
     }
   }
