@@ -165,8 +165,9 @@ for (const scenario of [
   };
   fire();
   if (scenario === "cover") {
-    assert.ok(Math.abs(b.hp - 84.7) < 0.001);
-    assert.ok(log.find((e) => e[0] === "hit")[3]);
+    assert.equal(b.hp, 100);
+    assert(!log.some((e) => e[0] === "hit"));
+    assert(log.some((e) => e[2] === "BLOCKED"));
   } else if (scenario === "aligned") assert.equal(b.hp, 66);
   else if (["body", "head"].includes(scenario)) {
     if (scenario === "body") fire();
@@ -237,8 +238,9 @@ console.log(
     a = m.units[0],
     b = m.units[6],
     log = [];
-  Object.assign(a, { x: 100, y: 315, ads: false, run: true });
-  Object.assign(b, { x: 1000, y: 315, hp: 100, inv: 0 });
+  const edgeY = 257 + 53 * (Math.cos(Math.PI / 90) + Math.sin(Math.PI / 90));
+  Object.assign(a, { x: 100, y: edgeY + 2, ads: false, run: true });
+  Object.assign(b, { x: 1000, y: edgeY + 2, hp: 100, inv: 0 });
   m.rand = () => 1;
   m.barrels = [];
   m.emit = (...args) => log.push(args);
@@ -250,6 +252,25 @@ console.log(
   assert.equal(b.hp, 100);
   assert(log.some((e) => e[2] === "BLOCKED"));
   assert(!log.some((e) => e[0] === "hit"));
+}
+{
+  const m = arena(),
+    a = m.units[0],
+    b = m.units[6],
+    log = [];
+  const edgeY = 257 + 53 * (Math.cos(Math.PI / 90) + Math.sin(Math.PI / 90));
+  Object.assign(a, { x: 100, y: edgeY + 12, ads: false, run: true });
+  Object.assign(b, { x: 1000, y: edgeY + 12, hp: 100, inv: 0 });
+  m.rand = () => 1;
+  m.barrels = [];
+  m.emit = (...args) => log.push(args);
+  m.shoot(
+    a,
+    { target: b, x: b.x, y: b.y, locked: true, headId: -1, height: 28 },
+    true,
+  );
+  assert(b.hp < 100);
+  assert(log.some((e) => e[0] === "hit"));
 }
 console.log(
   "Grazing shot into pen holder is blocked without false hit feedback",
@@ -275,3 +296,76 @@ console.log(
   assert.equal(v.impact, null);
 }
 console.log("Impact direction, intensity, invulnerability and respawn passed");
+// Reproduce the old sniper kill through the mouse, from both sides.
+for (const human of [true, false])
+  for (const reverse of [true, false])
+    for (let roll of [0.01, 0.5, 0.8, 0.99]) {
+      const m = new Round(0),
+        a = m.units[9],
+        b = m.units[0];
+      m.units = [a, b];
+      m.barrels = [];
+      m.player = 0;
+      Object.assign(a, { x: reverse ? 923 : 746, y: 540, cd: 0, gun: 3 });
+      Object.assign(b, { x: reverse ? 746 : 923, y: 540, kneel: true, inv: 0 });
+      m.rand = () => roll;
+      assert.equal(m.canShoot(a, b), false);
+      m.shoot(a, b, human);
+      assert.equal(b.hp, 100);
+      assert.equal(b.lastHit, null);
+    }
+{
+  const m = new Round(0),
+    a = m.units[9],
+    b = m.units[0];
+  m.units = [a, b];
+  m.barrels = [];
+  m.player = 0;
+  Object.assign(a, { x: 455, y: 110, cd: 0, gun: 3 });
+  Object.assign(b, { x: 780, y: 110, kneel: true, inv: 0 });
+  m.rand = () => 0.5;
+  // A descending shot passes the book's front edge but meets its top.
+  assert.equal(m.canShoot(a, b), false);
+  m.shoot(a, b, false);
+  assert.equal(b.hp, 100);
+  b.kneel = false;
+  a.cd = 0;
+  assert(m.canShoot(a, b));
+  m.shoot(a, b, false);
+  assert(b.hp <= 0);
+  assert.equal(b.lastHit.cause, "Sniper");
+  assert.equal(b.lastHit.loss, 100);
+  m.spawn(b);
+  assert.equal(b.lastHit, null);
+  for (const cause of [
+    "Fuel barrel",
+    "Airstrike",
+    "Rocket",
+    "Grenade",
+    "Gunship",
+  ]) {
+    b.hp = 100;
+    b.inv = 0;
+    m.blast({ x: b.x + 10, y: b.y }, 116, 156, a, cause);
+    assert.equal(b.lastHit.cause, cause);
+    assert.equal(b.lastHit.angle, Math.PI / 2);
+  }
+}
+console.log("Sniper, crouching, cover height and damage attribution passed");
+{
+  const m = new Round(),
+    p = m.units[0],
+    bot = m.units[9];
+  p.inv = 0;
+  m.damage(p, 20, bot);
+  m.time = 6;
+  m.damage(p, 40, bot);
+  m.damage(p, 104, bot);
+  assert.deepEqual(
+    p.recent.map((h) => h.loss),
+    [40, 40],
+  );
+  assert.equal(p.lastHit.cause, "Sniper");
+  m.spawn(p);
+  assert.equal(p.recent.length, 0);
+}

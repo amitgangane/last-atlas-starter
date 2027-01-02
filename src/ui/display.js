@@ -43,14 +43,16 @@ export function displayControls(dialog, graphics) {
   function settings(back) {
     dialog(
       "Graphics",
-      "<p>Auto adjusts resolution during combat. Smooth reduces effects and resolution. Sharp favors detail and may lower FPS.</p>",
-      ["Auto", "Smooth", "Sharp"].map((name) => [
-        (graphics.profile === name ? "✓ " : "") + name,
-        () => {
-          graphics.choose(name);
-          back();
-        },
-      ]),
+      "<p>Auto targets 60 FPS and trims effects first. Smooth uses 1.5× with fewer effects. Sharp targets 2×. Screen size limits apply.</p>",
+      ["Auto", "Smooth", "Sharp"]
+        .map((name) => [
+          (graphics.profile === name ? "✓ " : "") + name,
+          () => {
+            graphics.choose(name);
+            back();
+          },
+        ])
+        .concat([["Back", back]]),
       "Resolution",
     );
   }

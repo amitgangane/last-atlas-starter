@@ -36,7 +36,7 @@ const deck = rect(228, 345, 376, 268, -19, 17),
       )
     : [
         rect(184, 218, 384, 20, -19, 250),
-        rect(644, 119, 177, 264, 31, 35),
+        rect(644, 119, 177, 264, 31, 27),
         rect(880, 257, 106, 106, 2, 112),
         rect(606, 480, 85, 221, 24, 94),
         rect(847, 535, 79, 134, -18, 47),
@@ -72,6 +72,27 @@ export const floor = (a) => {
       ? 18.6
       : 16.1;
 };
+// Intersect the full bullet segment with each solid cover volume.
+// A descending shot can enter through the top after crossing the near edge.
+const muzzleHeight = (a) => floor(a) + (a.kneel ? 27 : 36);
+const centerHeight = (b) =>
+  floor(b) +
+  (b.barrel ? 18 : b.tank ? 22 : b.dive > 0 ? 12 : b.kneel ? 21 : 28);
+function obstruction(a, b, start, end) {
+  let first = 2;
+  for (const box of walls) {
+    const entry = hit(a, b, box);
+    if (entry > 1 || entry >= first) continue;
+    if (start + (end - start) * entry <= box.h) {
+      first = entry;
+      continue;
+    }
+    if (end >= box.h) continue;
+    const top = (box.h - start) / (end - start);
+    if (top <= 1 - hit(b, a, box)) first = Math.min(first, top);
+  }
+  return first;
+}
 const blocked = (a, b, p = 11) => walls.some((o) => hit(a, b, o, p) <= 1);
 const inside = (a) =>
   a.x >= 0 && a.x <= 1120 && a.y >= -40 && a.y <= 650 && !blocked(a, a);
@@ -147,6 +168,86 @@ export const roles = [
 ];
 export const commands = ["Auto", "Follow", "Hold", "Flank", "Focus"];
 export const formations = ["Wedge", "Line", "Split"];
+// Choose a reversible, collision-free step along the face of nearby cover.
+export function peekPlan(a, b) {
+  if (!b || dist(a, b) < 20) return null;
+  const length = dist(a, b);
+  let wall,
+    near = 52;
+  for (const o of walls) {
+    const r = hit(a, b, o);
+    if (r < 1 && r * length < near) {
+      near = r * length;
+      wall = o;
+    }
+  }
+  if (!wall) return null;
+  const target = b.height ?? (b.hp != null ? centerHeight(b) : floor(b) + 28);
+  // Free aim moves with the camera during a sidestep. A locked target stays in world space.
+  const clear = (p) =>
+    obstruction(
+      p,
+      b.freeShot ? pt(b.x + p.x - a.x, b.y + p.y - a.y) : b,
+      floor(p) + 36,
+      target,
+    ) > 1;
+  const origin = pt(a.x, a.y);
+  if (clear(origin)) return { origin, edge: origin, kind: "UP" };
+  const { c, s, w, d } = wall;
+  const x = a.x - wall.x,
+    y = a.y - wall.y,
+    u = x * c + y * s,
+    v = y * c - x * s;
+  const moves = [];
+  if (Math.abs(u) > w)
+    for (const margin of [16, 25, 34])
+      for (const sign of [-1, 1]) moves.push([0, sign * (d + margin) - v]);
+  if (Math.abs(v) > d)
+    for (const margin of [16, 25, 34])
+      for (const sign of [-1, 1]) moves.push([sign * (w + margin) - u, 0]);
+  for (const [du, dv] of moves.sort(
+    (a, b) => Math.hypot(...a) - Math.hypot(...b),
+  )) {
+    if (Math.hypot(du, dv) > 58) continue;
+    const edge = pt(a.x + c * du - s * dv, a.y + s * du + c * dv);
+    if (!inside(edge) || blocked(a, edge, 9) || !clear(edge)) continue;
+    const kind =
+      (edge.x - a.x) * (a.y - b.y) + (edge.y - a.y) * (b.x - a.x) > 0
+        ? "RIGHT"
+        : "LEFT";
+    return { origin, edge, kind, wall };
+  }
+  return { origin, edge: null, kind: "BLOCKED", wall };
+}
+function resetPeek(a) {
+  a.peek = null;
+  a.peeking = false;
+  a.coverState = "";
+  a.queuedShot = false;
+}
+function takeCover(a, target, expose, dt) {
+  const plan = a.peek;
+  if (!plan) return;
+  const out = expose && !!plan.edge && !a.reload && !a.throw;
+  const dest = out ? plan.edge : plan.origin;
+  const d = dist(a, dest),
+    k = d ? Math.min(1, (dt * 192) / d) : 1;
+  a.x += (dest.x - a.x) * k;
+  a.y += (dest.y - a.y) * k;
+  a.angle = Math.atan2(target.x - a.x, target.y - a.y);
+  a.sheltered = !out;
+  a.kneel = !out;
+  a.run = k < 1;
+  a.peeking = out && k === 1;
+  a.coverState = out
+    ? "PEEK " + plan.kind
+    : k < 1
+      ? "RETURN"
+      : !plan.edge
+        ? "MOVE TO EDGE"
+        : "IN COVER";
+}
+
 export class Round {
   constructor(mode = 0, diff = 1, seed = 1, flip = 0, emit = () => {}) {
     this.rand = () =>
@@ -184,7 +285,7 @@ export class Round {
       [927, 125],
     ].map(([x, y]) => ({ ...pt(x, y), hp: 26, barrel: true }));
     if (custom)
-      for (const drum of this.barrels) Object.assign(drum, clearSpot(drum, 18));
+      for (const d of this.barrels) Object.assign(d, clearSpot(d, 18));
     for (let i = 0; i < 12; i++) {
       let a = {
         id: i,
@@ -213,7 +314,10 @@ export class Round {
     }
   }
   spawn(a) {
+    resetPeek(a);
     a.impact = null;
+    a.lastHit = null;
+    a.recent = [];
     let b = this.bases[a.team],
       h = this.mode == 2 && a.team ? 43 + this.wave * 10.5 : 100;
     Object.assign(a, {
@@ -246,6 +350,7 @@ export class Round {
       flash: 0,
       ads: false,
     });
+    if (custom) Object.assign(a, clearSpot(a, 11));
   }
   equip(a, g) {
     if (a.gun === g) return;
@@ -266,7 +371,18 @@ export class Round {
       )
     );
   }
-  damage(b, n, a, head = false, covered = false) {
+  canShoot(a, b) {
+    return obstruction(a, b, muzzleHeight(a), centerHeight(b)) > 1;
+  }
+  damage(
+    b,
+    n,
+    a,
+    head = false,
+    covered = false,
+    cause = guns[a.gun]?.[0] || "Shot",
+    source = a,
+  ) {
     if (b.hp <= 0 || b.inv > 0) return;
     const previousHP = b.hp;
     b.hp -=
@@ -275,7 +391,7 @@ export class Round {
       (this.mode === 1 && !b.barrel ? 0.68 : 1);
     b.hurt = 0.16;
     if (b.barrel) {
-      if (b.hp <= 0) this.blast(b, 115, 142, a);
+      if (b.hp <= 0) this.blast(b, 115, 142, a, "Fuel barrel");
       return;
     }
     if (!b.tank) {
@@ -295,6 +411,22 @@ export class Round {
     }
     if (a.id === this.player && b.team !== a.team)
       this.emit("hit", b, head, covered, previousHP - Math.max(0, b.hp));
+    if (!b.tank) {
+      const angle = Math.atan2(source.x - b.x, source.y - b.y);
+      b.lastHit = {
+        killer: a.id,
+        source: pt(source.x, source.y),
+        flight: source.flight,
+        cause,
+        angle,
+        loss: Math.ceil(previousHP) - Math.max(0, Math.ceil(b.hp)),
+        time: this.time,
+        blast: source !== a,
+        head,
+      };
+      b.recent = (b.recent || []).filter((hit) => this.time - hit.time <= 5);
+      b.recent.push(b.lastHit);
+    }
     if (b.id === this.player) this.emit("incoming", a, b);
     if (b.hp > 0) return;
     b.dead = this.mode === 1 ? (this.bases[b.team].x < 500 ? 3.24 : 2.98) : 3.1;
@@ -322,10 +454,10 @@ export class Round {
     this.emit("kill", b, a);
     if (b.tank) {
       this.winner = 0;
-      this.blast(b, 135, 140, a);
+      this.blast(b, 135, 140, a, "Tank blast");
     }
   }
-  blast(p, r, n, a) {
+  blast(p, r, n, a, cause = "Explosion") {
     this.emit("blast", p, r);
     for (let b of [...this.barrels, ...this.units]) {
       if (b.hp <= 0 || b.team === a.team) continue;
@@ -338,10 +470,26 @@ export class Round {
             (this.visible(p, b) ? 1 : 0.35) *
             (b.tank ? 1.6 : 1),
           a,
+          false,
+          false,
+          cause,
+          p,
         );
     }
   }
-  launch(a, b, type = "grenade", delay = 0) {
+  launch(
+    a,
+    b,
+    type = "grenade",
+    delay = 0,
+    cause = type === "grenade"
+      ? "Grenade"
+      : type === "air"
+        ? "Airstrike"
+        : a.tank
+          ? "Tank rocket"
+          : "Rocket",
+  ) {
     let rocket = type === "rocket",
       air = type === "air",
       end = pt(b.x, b.y);
@@ -358,6 +506,7 @@ export class Round {
       life,
       total: life,
       type,
+      cause,
     });
     if (!air && !rocket) {
       a.throw = 0.45;
@@ -428,30 +577,30 @@ export class Round {
         end = pt(a.x + Math.sin(u) * range, a.y + Math.cos(u) * range),
         t = 1,
         victim;
-      for (let o of walls) if (o.h > 50) t = Math.min(t, hit(a, end, o));
+      const muzzle = muzzleHeight(a);
+      const height = b.height ?? (b.hp != null ? centerHeight(b) : muzzle);
+      const slope = (height - muzzle) / d;
+      const wall = obstruction(a, end, muzzle, muzzle + slope * range);
+      t = Math.min(t, wall);
       for (let o of [...this.units, ...this.barrels]) {
         if (o.hp <= 0 || o.team === a.team) continue;
         let q = circle(a, end, o, o.tank ? 39 : o.barrel ? 15 : 12);
         if (
           q > 1 ||
+          q >= wall ||
           (q >= t && !(human && q === 1 && t === 1 && dist(a, o) <= range))
         )
           continue;
         if (
-          human &&
-          b.locked &&
-          b.target &&
-          o !== b.target &&
-          b.height != null
+          (!human && o !== b) ||
+          (human && b.locked && b.target && o !== b.target && b.height != null)
         ) {
-          const muzzle = floor(a) + (a.kneel ? 27 : 36);
-          const y = muzzle + ((b.height - muzzle) * range * q) / d - floor(o);
+          const y = muzzle + slope * range * q - floor(o);
           if (y < 0 || y > (o.tank ? 44 : o.barrel ? 36 : o.kneel ? 39 : 50))
             continue;
         }
         if (human && b.freeShot) {
-          const muzzle = floor(a) + (a.kneel ? 27 : 36);
-          const y = muzzle + ((b.height - muzzle) * range * q) / d - floor(o);
+          const y = muzzle + slope * range * q - floor(o);
           if (y < 0 || y > (o.tank ? 44 : o.barrel ? 36 : o.kneel ? 39 : 50))
             continue;
         }
@@ -474,21 +623,21 @@ export class Round {
               0.42 * clamp((range * t - effective) / (range - effective), 0, 1)
             : 1;
         const factor = human && covered ? (victim.kneel ? 0.45 : 0.7) : 1;
-        if (human || !covered || this.rand() >= (victim.kneel ? 0.74 : 0.48))
-          this.damage(
-            victim,
-            damage *
-              factor *
-              falloff *
-              (head ? 2 : 1) *
-              (victim.dive > 0 ? 0.3 : victim.evade > 0 ? 0.55 : 1),
-            a,
-            head,
-            covered,
-          );
+        this.damage(
+          victim,
+          damage *
+            factor *
+            falloff *
+            (head ? 2 : 1) *
+            (victim.dive > 0 ? 0.3 : victim.evade > 0 ? 0.55 : 1),
+          a,
+          head,
+          covered,
+        );
       }
       if (j < 3) {
         let tip = lerp(a, end, t);
+        tip.height = Math.max(1, muzzle + slope * range * t);
         if (human && victim)
           tip.height =
             victim === b.target && b.height != null
@@ -607,6 +756,8 @@ export class Round {
     if (!u || dist(a, u) > 39 || a.aid > this.time) return;
     let revive = u.hp <= 0;
     if (revive) {
+      u.recent = [];
+      u.lastHit = null;
       u.revived = true;
       u.hp = 42;
       u.dead = 0;
@@ -637,7 +788,7 @@ export class Round {
     let best = Infinity,
       t = null;
     for (let b of foes) {
-      if (!this.visible(a, b)) continue;
+      if (!this.canShoot(a, b)) continue;
       let d = dist(a, b),
         cost =
           d +
@@ -745,6 +896,27 @@ export class Round {
     }
     if (t && this.charge[team] >= 5 && (team || this.player < 0))
       this.strike(a, t);
+    if (
+      !danger &&
+      !order &&
+      !patient &&
+      !a.reload &&
+      !a.throw &&
+      a.dive <= 0 &&
+      this.flags[team] !== a &&
+      (a.nextPeek || 0) <= this.time
+    ) {
+      const foe = t || goal;
+      if (foe?.hp > 0 && foe.team !== team && dist(a, foe) < range * 0.88) {
+        const p = peekPlan(a, foe);
+        if (p?.edge) {
+          a.peek = { ...p, bot: true, foe, until: this.time + 0.66 };
+          a.way = pt(a.x, a.y);
+          a.think = 0.2;
+          return;
+        }
+      }
+    }
     a.way = nav(a, pt(goal.x, goal.y));
     a.think = (team ? [0.32, 0.18, 0.1][this.diff] : 0.18) + this.rand() * 0.14;
   }
@@ -766,16 +938,20 @@ export class Round {
             (u) => u.team === team && !u.tank && u.hp > 0,
           ),
           enemy = this.units.find((u) => u.team !== team && u.hp > 0);
-        if (owner && enemy) this.launch(owner, enemy, "air");
+        if (owner && enemy) this.launch(owner, enemy, "air", 0, "Gunship");
       }
     for (let p of this.projectiles) {
       p.life -= dt;
       if (p.life <= 0)
         this.blast(
-          p.end,
+          {
+            ...p.end,
+            flight: { start: p.start, total: p.total, type: p.type },
+          },
           p.type === "rocket" ? 81 : 116,
           p.type === "rocket" ? 113 : 156,
           p.a,
+          p.cause,
         );
     }
     this.projectiles = this.projectiles.filter((p) => p.life > 0);
@@ -854,6 +1030,7 @@ export class Round {
           a.ey = len > 0.1 ? y / len : Math.cos(a.angle);
         }
         if (a.evade > 0) {
+          resetPeek(a);
           a.angle = a.action === "leap" ? a.leapYaw : Math.atan2(a.ex, a.ey);
           a.sprint = false;
           a.kneel = a.action !== "leap";
@@ -881,7 +1058,7 @@ export class Round {
                 (n) =>
                   n.team !== 0 &&
                   n.hp > 0 &&
-                  this.visible(a, n) &&
+                  this.canShoot(a, n) &&
                   dist(a, n) <= reach(a.gun),
               )
               .sort(
@@ -891,11 +1068,41 @@ export class Round {
                   dist(a, k) -
                   (k.barrel ? 250 : 0),
               )[0] || b;
-        a.sheltered = !a.run && !!b && this.cover(b, a);
-        a.kneel = !!input.crouch || a.sheltered;
+        if (len > 0.05 || !b || a.peek?.bot) {
+          resetPeek(a);
+        }
+        if (!a.run && b) {
+          if (!a.peek || (dist(a, a.peek.origin) < 0.01 && !a.queuedShot)) {
+            const next = peekPlan(a, b);
+            // Preserve a usable corner when sight zoom changes the free-aim ray.
+            if (
+              !next ||
+              next.edge ||
+              !a.peek?.edge ||
+              a.peek.kind === "UP" ||
+              a.peek.wall !== next.wall
+            )
+              a.peek = next;
+          }
+        }
+        a.sheltered = false;
+        a.kneel = !!input.crouch;
+        if (a.peek) {
+          if (input.tapShot && !a.reload && a.peek.edge) a.queuedShot = true;
+          takeCover(
+            a,
+            b,
+            input.fire || input.ads || input.tapShot || a.queuedShot,
+            dt,
+          );
+        } else a.coverState = "";
+        const shootNow =
+          (!a.peek || a.peeking) &&
+          (input.fire || input.tapShot || a.queuedShot);
+        if (shootNow || a.reload) a.queuedShot = false;
         if (b) {
           a.angle = Math.atan2(b.x - a.x, b.y - a.y);
-          if (input.fire || input.tapShot) this.shoot(a, b, true);
+          if (shootNow) this.shoot(a, b, true);
           if (input.grenade && a.gren <= 0)
             this.launch(a, lerp(a, b, Math.min(1, 340 / (dist(a, b) || 1))));
           if (input.strike) this.strike(a, b);
@@ -904,6 +1111,28 @@ export class Round {
         a.sprint = a.ads = false;
         a.evade = 0;
         a.action = null;
+        if (a.peek && !a.peek.bot) resetPeek(a);
+        if (a.peek?.bot) {
+          const p = a.peek;
+          const danger = this.projectiles.some(
+            (q) => q.a.team !== a.team && dist(a, q.end) < 110 && q.life < 0.84,
+          );
+          if (danger || (this.order && !a.team)) {
+            resetPeek(a);
+            a.think = 0;
+          } else {
+            const expose = p.foe.hp > 0 && this.time < p.until;
+            takeCover(a, p.foe, expose, dt);
+            if (a.peeking && this.canShoot(a, p.foe))
+              this.shoot(a, p.foe, false);
+            if (!expose && dist(a, p.origin) < 0.01) {
+              resetPeek(a);
+              a.think = 0;
+              a.nextPeek = this.time + 0.55;
+            }
+            continue;
+          }
+        }
         if (a.think <= 0) this.think(a);
         let p = a.way || a,
           dx = p.x - a.x,
@@ -920,7 +1149,7 @@ export class Round {
         if (
           a.target?.hp > 0 &&
           dist(a, a.target) < guns[a.gun][4] &&
-          this.visible(a, a.target)
+          this.canShoot(a, a.target)
         ) {
           a.angle = Math.atan2(a.target.x - a.x, a.target.y - a.y);
           this.shoot(a, a.target, false);

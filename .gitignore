@@ -15,3 +15,12 @@ node_modules
 /dist/
 *.pyc
 __pycache__/
+# Personal footage and processed private build inputs
+*.mp4
+*.webm
+*.gltf
+*.blend
+troop.json
+new.json
+ao.json
+motion.json

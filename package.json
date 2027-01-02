@@ -2,7 +2,7 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/check.mjs && node tests/check-scale.mjs && node tests/scan.mjs && node tests/projection.mjs",
+    "test": "node tests/check.mjs && node tests/check-scale.mjs && node tests/scan.mjs && node tests/projection.mjs && node tests/check58.mjs",
     "benchmark": "node tests/bench.mjs 10",
     "start": "npm run build && python3 -m http.server 8080 --bind 127.0.0.1 --directory dist"
   },
@@ -15,5 +15,6 @@
     "prettier": "^3.10.3"
   },
   "name": "last-atlas-starter",
-  "type": "module"
+  "type": "module",
+  "version": "5.9.0"
 }

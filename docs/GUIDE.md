@@ -1,4 +1,4 @@
-# Last Atlas · Player guide
+# Last Atlas · V5.9 player guide
 
 Open your build and try Team battle on Easy with the rifle. Choose third person to aim over your soldier’s shoulder or overhead to see the squad.
 
@@ -37,3 +37,11 @@ Pause → Display adjusts rendering. Watch the FPS counter during a busy fight. 
 Use the shotgun up close, the rifle for moving fights, the machine gun to hold a lane, the sniper for distance and rockets against groups or the tank. Tall objects block shots. Low cover protects part of a soldier. Aim for an exposed helmet for double damage.
 
 Unit 6 can heal or revive nearby allies. Unit 5 deals extra tank damage. Shoot a red drum when enemies cluster around it. Win 1, 3 and 5 matches to unlock new uniforms. Clearing browser data can erase local progress.
+
+## Cover, replays and audio
+
+Face an enemy and stop beside cover. Aim or fire to peek when a firing lane is available. If the game asks you to move to the edge, step closer to a corner. Moving away cancels the peek. Use headphones to hear the direction of shots. After an elimination, read the attacker, weapon and damage in the kill cam. Tap Skip or wait for automatic return.
+
+## Graphics and frame timing
+
+On touch devices use Pause → Display → Graphics. Auto reduces effects first. Smooth favors fewer effects and Sharp favors higher resolution. The pause readout samples up to 600 combat frame intervals. The p95 figure is the frame time that 95% of those intervals met or beat. Fewer frames over 20 ms generally means smoother motion. Test on your phone during busy fights.

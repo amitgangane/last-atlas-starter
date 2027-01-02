@@ -4,7 +4,16 @@ export let glass, ground, alloy;
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import caps from "../../assets/keys.json";
+// A generated keyboard for the toy map. No photographed key data.
+const caps = Array.from({ length: 6 }, (_, row) => {
+  const keys = [];
+  for (let column = 0; column < 15; column++) {
+    if (row === 5 && column >= 5 && column <= 9) continue;
+    keys.push([(column - 7) * 23, -108 + row * 24, 21]);
+  }
+  if (row === 5) keys.push([0, 12, 113]);
+  return keys;
+}).flat();
 
 const mob = navigator.maxTouchPoints > 0;
 let r = new T.WebGLRenderer({ antialias: !mob, alpha: true }),
@@ -93,7 +102,14 @@ function outline(g, a) {
   lines.add(e);
 }
 const round = (a, w, h, d, r, m, x, y, z) =>
-  add(new RoundedBoxGeometry(w, h, d, r < 3 ? 1 : 2, r), m, [x, y, z], a);
+  add(
+    mob && (r < 1 || Math.min(w, h, d) < 1.6)
+      ? new T.BoxGeometry(w, h, d)
+      : new RoundedBoxGeometry(w, h, d, r < 3 ? 1 : 2, r),
+    m,
+    [x, y, z],
+    a,
+  );
 function group(parent, x, y, z) {
   let o = new T.Group();
   parent.add(o);
@@ -169,6 +185,30 @@ if (custom) {
     const texture = new T.TextureLoader().load(D.table || DESK_IMAGE);
     texture.colorSpace = T.SRGBColorSpace;
     ground.material.map = texture;
+    // Mip-filtered weave keeps the original desk photograph visible at every distance.
+    const grain = new Uint8Array(128 * 128);
+    let seed = 213;
+    for (let i = 0; i < grain.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      grain[i] = 64 + (seed >>> 25) + ((i ^ (i >> 7)) & 1 ? 46 : -46);
+    }
+    const weave = new T.DataTexture(grain, 128, 128, T.RedFormat);
+    weave.wrapS = weave.wrapT = T.RepeatWrapping;
+    weave.generateMipmaps = true;
+    weave.minFilter = T.LinearMipMapLinearFilter;
+    weave.magFilter = T.LinearFilter;
+    weave.needsUpdate = true;
+    ground.material.onBeforeCompile = (shader) => {
+      shader.uniforms.weave = { value: weave };
+      shader.fragmentShader =
+        "uniform sampler2D weave;\n" +
+        shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+ diffuseColor.rgb*=0.83+0.34*texture2D(weave,vMapUv*vec2(30.,19.)).r;`,
+        );
+    };
+
     ground.material.color.setHex(0xffffff);
   }
   for (const [index, [name, x, y, w, d, h, t]] of D.objects.entries()) {
@@ -216,14 +256,22 @@ if (custom) {
             z,
           );
           let { position: p, uv } = g.attributes;
-          for (let i = 0; i < p.count; i++)
+          const shades = new Float32Array(p.count * 3);
+          for (let i = 0; i < p.count; i++) {
             uv.setXY(i, 0.5 + p.getX(i) / w, 0.5 - p.getZ(i) / d);
+            const value =
+              0.47 + 0.59 * Math.max(0, g.attributes.normal.getY(i));
+            shades.fill(value, i * 3, i * 3 + 3);
+          }
+          g.setAttribute("color", new T.BufferAttribute(shades, 3));
+
           return g;
         }),
       );
       let capMat = metal.clone();
       capMat.color.setHex(0x1c2632);
-      capMat.roughness = 0.57;
+      capMat.vertexColors = true;
+      capMat.roughness = 0.48;
       capMat.metalness = 0.04;
       capMat.side = T.FrontSide;
       add(keys, capMat, [0, 0, 0], a).castShadow = false;
@@ -248,12 +296,14 @@ if (custom) {
         side: T.DoubleSide,
       });
       round(lid, 47, 9, 1, 0.5, 0x101014, 0, 5, 238);
-      let dot = add(new T.SphereGeometry(1.6), 0x303444, [0, 5.3, 238], lid);
-      let sg = new T.BufferGeometry().setFromPoints(
-        [...D.lid, D.lid[0]].map(v),
+      let dot = add(
+        new T.SphereGeometry(1.6, 12, 8),
+        0x303444,
+        [0, 5.3, 238],
+        lid,
       );
-      lines.add(new T.Line(sg, new T.LineBasicMaterial({ color: 0xc3ff92 })));
     } else if (k == "journal") {
+      a.scale.y = h / 32.2;
       round(a, w - 7, 24, d - 8, 3, 0xede0bf, 0, 0, 16);
       for (let j of [2.5, 29.5]) round(a, w, 5, d, 2.5, 0x9a1e2f, 0, 0, j);
       top(a, w - 2, d - 2, 32.2, k, 6);
@@ -323,7 +373,7 @@ if (custom) {
           [28, 43, 0x333846],
         ]) {
           let disk = add(
-            new T.CylinderGeometry(rad - 1, rad, 3, 48),
+            new T.CylinderGeometry(rad - 1, rad, 3, mob ? 32 : 48),
             tint,
             [-x, z, 46],
             a,
@@ -351,7 +401,7 @@ if (custom) {
       }
       round(a, 82, 93, 8, 3, 0x15161c, 0, 0, 46);
     } else {
-      let mesh = new T.SphereGeometry(1, 64, 48),
+      let mesh = new T.SphereGeometry(1, mob ? 40 : 64, mob ? 28 : 48),
         p = mesh.attributes.position,
         u = mesh.attributes.uv;
       for (let i = 0; i < p.count; i++) {

@@ -1,8 +1,11 @@
-import { mobileScale } from "../render/adaptive.mjs";
+import { custom } from "./layout.mjs";
+import { recorder } from "./replay.js";
+import { relative, spatial, makeStep } from "../render/spatial.mjs";
+import { soldierShadows } from "../render/shadows.js";
+import { mobileScale, frameStats } from "../render/adaptive.mjs";
 import { displayControls } from "../ui/display.js";
 import { briefing } from "../ui/orders.js";
 import { aircraft } from "../render/support.js";
-import { custom } from "./layout.mjs";
 import { glass, alloy } from "../render/world.js";
 import { createDamage } from "../render/damage.js";
 import { sight, warning, optics } from "../render/optics.js";
@@ -88,6 +91,7 @@ function unlock() {
   } catch {}
   if (!ac) {
     ac = new AudioContext();
+    buf[12] = makeStep(ac);
     bus = ac.createDynamicsCompressor();
     Object.assign(bus.threshold, { value: -13 });
     bus.knee.value = 9;
@@ -134,32 +138,15 @@ function sound(i, v = 1, pitch = 1, p = null) {
   let tail = g;
   if (p && !local) {
     const obstruction = !match.visible(me(), p);
-    if (k > 0.18 || obstruction) {
-      const tone = ac.createBiquadFilter();
-      tone.type = "lowpass";
-      tone.frequency.value = obstruction
-        ? 1470
-        : Math.max(1850, 11900 - 10900 * k);
-      tone.Q.value = 0.52;
-      g.gain.value *= obstruction ? 0.59 : 1;
-      tail.connect(tone);
-      tail = tone;
-    }
-    if (ac.createStereoPanner) {
-      const pan = ac.createStereoPanner(),
-        x = p.x - me().x,
-        y = p.y - me().y;
-      pan.pan.value =
-        0.7 *
-        clamp(
-          (shoulder ? -Math.cos(yaw) * x + Math.sin(yaw) * y : x) /
-            Math.max(1, d),
-          -1,
-          1,
-        );
-      tail.connect(pan);
-      tail = pan;
-    }
+    g.gain.value *= obstruction ? 0.54 : 1;
+    tail = spatial(
+      ac,
+      tail,
+      relative(p, me(), shoulder ? yaw : Math.PI),
+      obstruction,
+      k,
+      voices < 5 && d < 340,
+    );
   }
   tail.connect(bus);
   voices++;
@@ -296,7 +283,7 @@ function customize(back) {
 function help(back) {
   dialog(
     "Field manual",
-    "<p><b>Desktop</b> &nbsp; T opens squad orders. V switches views. Move the mouse to aim. Click once for one shot or hold for repeated fire. Hold Shift for sights. B swaps shoulders. Hold X to sprint. C crouches or slides during a sprint. E rolls and Z slides. Esc releases. WASD moves. Arrow keys and Space also aim and fire. Right click sends your squad. Use G for grenades, F for an airstrike, Q for weapons, R to reload and 1–6 to switch. Esc pauses.</p><p><b>Touch</b> &nbsp; Tap Squad to pause, choose a formation and mark a target. Swipe the open area on the right to aim without shooting. Tap or hold Fire at the bottom right. Drag on Fire to aim while shooting. Pause and choose Customize to enable upper-right Fire or change swipe sensitivity. Push the stick fully to sprint. Tap Crouch during a sprint to slide or tap Roll to evade. Strafe left in third person and tap Leap (E on desktop) for a side jump. Aim toggles sights. Side swaps shoulders. Tap the view button to switch. Tap the desk to rally. Tap your weapon to cycle or a soldier number to take control.</p><p>Unit 6 heals or revives nearby allies. Unit 5 deals extra tank damage. Cyan rings in Squad show planned positions. A three-kill streak calls recon and six calls a gunship. Five squad kills charge a strike. Fire at red drums to start a chain reaction. Shots and blasts break pencils, notes and erasers. Marks last until the next round. Center your sight on a helmet for double damage. Red arcs show incoming fire. Low cover reduces hits. Stand still near it to kneel.</p><p>Best of three. Switch sides each round. Ties use kills, then sudden death for up to 15s and remaining HP. Uniforms unlock at 1, 3 and 5 match wins.</p>",
+    "<p><b>Desktop</b> &nbsp; T opens squad orders. V switches views. Move the mouse to aim. Click once for one shot or hold for repeated fire. Hold Shift for sights. B swaps shoulders. Hold X to sprint. C crouches or slides during a sprint. E rolls and Z slides. Esc releases. WASD moves. Arrow keys and Space also aim and fire. Right click sends your squad. Use G for grenades, F for an airstrike, Q for weapons, R to reload and 1–6 to switch. Esc pauses.</p><p><b>Touch</b> &nbsp; Tap Squad to pause, choose a formation and mark a target. Swipe the open area on the right to aim without shooting. Tap or hold Fire at the bottom right. Drag on Fire to aim while shooting. Pause and choose Customize to enable upper-right Fire or change swipe sensitivity. Push the stick fully to sprint. Tap Crouch during a sprint to slide or tap Roll to evade. Strafe left in third person and tap Leap (E on desktop) for a side jump. Aim toggles sights. Side swaps shoulders. Tap the view button to switch. Tap the desk to rally. Tap your weapon to cycle or a soldier number to take control.</p><p>Unit 6 heals or revives nearby allies. Unit 5 deals extra tank damage. Cyan rings in Squad show planned positions. A three-kill streak calls recon and six calls a gunship. Five squad kills charge a strike. Fire at red drums to start a chain reaction. Shots and blasts break pencils, notes and erasers. Marks last until the next round. Center your sight on a helmet for double damage. Shots stop at solid cover. Crouch to lower your profile. Red arcs point toward incoming damage. Stop facing cover to crouch. Aim or fire to peek, then release to return. Move closer to a corner if blocked. Headphones help locate footsteps. Tap Skip or press Space during a kill cam.</p><p>Best of three. Switch sides each round. Ties use kills, then sudden death for up to 15s and remaining HP. Uniforms unlock at 1, 3 and 5 match wins.</p>",
     [["Got it", back], ...(mob ? [["Customize", () => customize(back)]] : [])],
   );
 }
@@ -388,6 +375,11 @@ function cloudMap(fiery) {
 let flame = cloudMap(true),
   smog = cloudMap(false);
 
+const pool = new Map();
+function recycle(o) {
+  s.remove(o);
+  o.userData.cache.push(o);
+}
 function particle(
   p,
   h,
@@ -404,30 +396,41 @@ function particle(
   opacity = 1,
 ) {
   if (fx.length > (mob ? (quality ? 92 : 55) : 230)) return;
-  let o = new T.Mesh(
-    g,
-    new T.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity,
-      depthWrite: false,
-      side: T.DoubleSide,
-    }),
-  );
+  const hot = color !== 0x383335,
+    key = g === sphere ? (hot ? flame : smog) : g;
+  if (!pool.has(key)) pool.set(key, []);
+  const cache = pool.get(key);
+  let o = cache.pop();
+  if (!o) {
+    o =
+      g === sphere
+        ? new T.Sprite(
+            new T.SpriteMaterial({
+              map: key,
+              depthWrite: false,
+              blending: hot ? T.AdditiveBlending : T.NormalBlending,
+            }),
+          )
+        : new T.Mesh(
+            g,
+            new T.MeshBasicMaterial({
+              transparent: true,
+              depthWrite: false,
+              side: g === cube ? T.FrontSide : T.DoubleSide,
+              forceSinglePass: true,
+            }),
+          );
+    o.userData.cache = cache;
+  }
+  o.rotation.set(0, 0, 0);
+  o.scale.setScalar(1);
+  o.material.opacity = opacity;
+  o.userData.flake = false;
   if (g === sphere) {
-    let hot = color !== 0x383335;
-    o.material.dispose();
-    o = new T.Sprite(
-      new T.SpriteMaterial({
-        map: hot ? flame : smog,
-        rotation: Math.random() * 6,
-        depthWrite: false,
-        blending: hot ? T.AdditiveBlending : T.NormalBlending,
-      }),
-    );
+    o.material.rotation = Math.random() * 6;
     size *= 2.45;
     growth *= 2.45;
-  }
+  } else o.material.color.set(color);
   o.position.set(p.x, h, p.y);
   if (flat) o.rotation.x = -Math.PI / 2;
   s.add(o);
@@ -448,23 +451,21 @@ function particle(
 }
 function clearFX() {
   for (let { o } of fx) {
-    s.remove(o);
-    o.material.dispose();
+    recycle(o);
   }
   fx = [];
   sun.intensity = 0;
   shake = 0;
 }
 function effects(dt) {
-  sun.intensity *= Math.exp(-dt * 10);
+  sun.intensity *= Math.exp(-dt * (sun.intensity <= 3000 ? 34 : 10));
   shake *= Math.exp(-dt * 8);
   for (let i = fx.length - 1; i >= 0; i--) {
     let f = fx[i],
       o = f.o;
     f.life -= dt;
     if (f.life <= 0) {
-      s.remove(o);
-      o.material.dispose();
+      recycle(o);
       fx.splice(i, 1);
       continue;
     }
@@ -623,6 +624,40 @@ function impulse(p) {
   sideReturn += side;
   recoil = Math.max(0, kick - quick);
 }
+let recapUntil = 0;
+function incoming(b) {
+  const hit = b.lastHit;
+  if (!hit) return;
+  sourceAngle = hit.angle;
+  warningLife = 0.85;
+  const angle = shoulder ? yaw - sourceAngle : Math.PI - sourceAngle;
+  const direction = [
+    "front",
+    "front right",
+    "right",
+    "back right",
+    "behind",
+    "back left",
+    "left",
+    "front left",
+  ][(Math.round((angle * 4) / Math.PI) + 8) % 8];
+  const from = hit.blast ? "" : " · " + direction;
+  const detail = hit.cause + from + " · −" + hit.loss + " HP";
+  if (b.hp > 0) {
+    if (clock >= recapUntil) toast(detail);
+    return;
+  }
+  recapUntil = clock + 3;
+  const card = $("deathCard");
+  card.hidden = false;
+  card.firstElementChild.textContent = "Unit " + (b.id + 1) + " down";
+  const total = b.recent.reduce((n, h) => n + h.loss, 0);
+  card.querySelector("span").textContent = "Final hit · " + detail;
+  card.lastElementChild.textContent =
+    b.recent.length > 1
+      ? b.recent.length + " hits in last 5s · " + total + " damage"
+      : "";
+}
 function event(type, p, b, covered, loss) {
   if (type === "notice" && impact?.time !== clock) report(b, white);
   if (type === "hit") confirmHit(p, b, covered, loss);
@@ -642,6 +677,10 @@ function event(type, p, b, covered, loss) {
       const f = Math.sin(p.angle),
         g = Math.cos(p.angle),
         y = floor(p) + (p.kneel ? 28 : 37);
+      if (p === me() && sun.intensity < 1800) {
+        sun.position.set(p.x + f * 28 - g * 3, y, p.y + g * 28 + f * 3);
+        sun.intensity = p.gun === 1 ? 3000 : 1750;
+      }
       particle(
         pt(p.x + f * 27 - g * 3, p.y + g * 27 + f * 3),
         y,
@@ -740,10 +779,7 @@ function event(type, p, b, covered, loss) {
     toast("Elimination  +1");
   }
   if (type === "hit" && b) toast("Headshot  ·  2×");
-  if (type === "incoming") {
-    sourceAngle = Math.atan2(p.x - b.x, p.y - b.y);
-    warningLife = 0.75;
-  }
+  if (type === "incoming") incoming(b);
   if (type === "wave") toast("Wave " + p + " incoming");
   if (type === "strike") toast("Airstrike inbound");
   if (type === "taken")
@@ -811,19 +847,36 @@ function home() {
   document.body.classList.remove("live");
   menu();
 }
+const drawShadows = soldierShadows(s, light);
+const stats = frameStats();
 const graphics = mobileScale();
+graphics.report = () =>
+  stats.report()
+    ? "<p>" +
+      stats.report() +
+      "<br>" +
+      r.domElement.width +
+      " × " +
+      r.domElement.height +
+      " · " +
+      graphics.profile +
+      "</p>"
+    : "";
 try {
   if (mob) graphics.select(localStorage.atlasGraphics);
 } catch {}
 graphics.choose = (name) => {
   graphics.select(name);
+  stats.clear();
   try {
     localStorage.atlasGraphics = graphics.profile;
   } catch {}
   size();
 };
 const displayMenu = displayControls(dialog, graphics);
+let leavePauseMenu;
 function pause() {
+  if (replay) finishReplay();
   if (state !== "play" && state !== "intro") return;
   let prev = state;
   state = "paused";
@@ -832,7 +885,7 @@ function pause() {
   function show() {
     dialog(
       "Paused",
-      "<p>" + brief[mode] + "</p>",
+      graphics.report() || "<p>" + brief[mode] + "</p>",
       [
         [
           "Resume",
@@ -849,6 +902,11 @@ function pause() {
       ],
       modes[mode],
     );
+    const resume = $("card").querySelector("button");
+    leavePauseMenu = () => {
+      if (resume.isConnected) resume.click();
+      else show();
+    };
   }
   show();
 }
@@ -857,6 +915,10 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) pause();
 });
 function start() {
+  stats.clear();
+  tape.reset();
+  recapUntil = 0;
+  $("deathCard").hidden = true;
   resetFPS();
   $("home").hidden = true;
   $("play").hidden = $("hud").hidden = false;
@@ -971,6 +1033,13 @@ function result() {
 }
 let stick = null;
 onkeydown = (e) => {
+  if (replay) {
+    if (!e.repeat && ["Escape", "Space", "Enter"].includes(e.code)) {
+      e.preventDefault();
+      finishReplay();
+    }
+    return;
+  }
   if (state === "orders") {
     if (e.repeat) return;
     if (e.key === "Escape" || e.code === "KeyT") $("cancelOrder").click();
@@ -985,8 +1054,9 @@ onkeydown = (e) => {
     return;
   }
   if (e.key === "Escape") {
-    if (state === "paused") $("card").querySelector("button").click();
-    else pause();
+    if (e.repeat) return;
+    if (state !== "paused") pause();
+    else leavePauseMenu();
     return;
   }
   if (e.repeat) return;
@@ -1585,6 +1655,7 @@ document.addEventListener("pointerlockchange", () => {
   if (!document.pointerLockElement) input.fire = false;
 });
 window.addEventListener("blur", () => {
+  releaseStick();
   clearTriggers();
   look = null;
   input.fire = input.tapShot = false;
@@ -1648,11 +1719,16 @@ function drag(e) {
     "translate(" + (x * 30) / l + "px," + (y * 30) / l + "px)";
 }
 $("joy").onpointermove = drag;
-$("joy").onpointerup = $("joy").onpointercancel = () => {
+$("joy").onpointerup =
+  $("joy").onpointercancel =
+  $("joy").onlostpointercapture =
+    releaseStick;
+function releaseStick(e) {
+  if (e && e.pointerId !== stick) return;
   stick = null;
   input.dx = input.dy = stickX = stickY = 0;
   $("joy").firstElementChild.style.transform = "";
-};
+}
 // A moving thumb, a looking thumb and a trigger finger have independent lifetimes.
 const triggers = new Map();
 function clearTriggers() {
@@ -1861,6 +1937,7 @@ function ui() {
       : ["First to 15", "", "Clear all waves", "Destroy the tank"][mode],
   );
   if (clock >= toastEnd) text("toast", "");
+  if (clock >= recapUntil) $("deathCard").hidden = true;
   text("gunname", guns[a.gun][0]);
   text(
     "ammo",
@@ -1987,6 +2064,20 @@ function ui() {
             ? "CROUCH"
             : "";
   text("stance", status);
+  if (
+    a.coverState &&
+    clock >= feedbackUntil &&
+    !a.evade &&
+    state === "play" &&
+    a.hp > 0 &&
+    !focusAim
+  ) {
+    const t = a.coverState,
+      x = innerWidth / 2,
+      y = innerHeight / 2 + 40;
+    rect(x - 54, y - 12, 108, 17, "#08111cda");
+    label(pt(x, y), t, t === "MOVE TO EDGE" ? gold : "#8ce9ff", 10);
+  }
   if (mob) {
     $("low").classList.toggle("on", duck);
     $("ads").classList.toggle("on", focusAim);
@@ -2060,7 +2151,7 @@ function size() {
     r.domElement.style.width = "100%";
     r.domElement.style.height = "100%";
   }
-  let ratio = Math.min(devicePixelRatio, mob ? 1.65 : 2);
+  let ratio = Math.min(devicePixelRatio, 2);
   if (!change && mob && r.shadowMap.autoUpdate === false) return;
   $("hud").width = innerWidth * ratio;
   $("hud").height = innerHeight * ratio;
@@ -2162,25 +2253,29 @@ function camera(dt) {
 const frustum = new T.Frustum(),
   clipMatrix = new T.Matrix4(),
   bounds = new T.Sphere(new V(), 56);
-function renderActors(dt) {
+function renderActors(dt, frame) {
   if (mob && state === "play")
     frustum.setFromProjectionMatrix(
       clipMatrix.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse),
     );
-  let m = match;
-  tank.visible = !!m.tank && m.tank.hp > 0;
+  let m = match,
+    units = frame?.units || m.units,
+    boss = units[12];
+  tank.visible = !!boss && boss.hp > 0;
   if (tank.visible) {
-    tank.position.set(m.tank.x, 0, m.tank.y);
-    turret.rotation.y = m.tank.angle;
+    tank.position.set(boss.x, 0, boss.y);
+    turret.rotation.y = boss.angle;
   }
-  drums.forEach((b, i) => (b.visible = m.barrels[i].hp > 0));
+  drums.forEach(
+    (b, i) => (b.visible = frame ? !!frame.barrels[i] : m.barrels[i].hp > 0),
+  );
   flags.forEach((o, i) => {
     o.visible = mode === 1;
     let p = m.flags[1 - i] || m.goals[i];
     o.position.set(p.x, floor(p), p.y);
   });
   for (let j = 0; j < 12; j++) {
-    let u = m.units[j],
+    let u = units[j],
       o = actors[j];
     o.visible = u.hp > 0 || u.dead > 1;
     if (!o.visible) continue;
@@ -2212,13 +2307,14 @@ function renderActors(dt) {
                   : u.run
                     ? 1
                     : 0;
-    u.step = (u.step || u.id) + dt * (u.sprint ? 1.54 : 1);
+    if (!frame) u.step = (u.step || u.id) + dt * (u.sprint ? 1.54 : 1);
     o.animate(
       pose,
-      u.step,
+      u.step || 0,
       dt,
       u.team ? 1 : skin ? skin + 1 : 0,
-      (u === me() && shoulder) ||
+      (replay && u.id === replay.hit.killer) ||
+        (u === me() && shoulder) ||
         (quality > 0 &&
           shoulder &&
           c.position.distanceToSquared(o.position) < (mob ? 115 : 190) ** 2),
@@ -2263,6 +2359,216 @@ function recordFrame(now) {
   sampleStart = now;
   sampleFrames = 0;
 }
+const tape = recorder();
+let replay = null;
+function startReplay(victim) {
+  const hit = victim.lastHit;
+  if (!hit || hit.killer == null || tape.count < 2) return false;
+  const duration = (tape.count - 1) / 30;
+  replay = {
+    hit,
+    victim: victim.id,
+    elapsed: 0,
+    impact: duration / 0.77,
+    played: false,
+  };
+  state = "replay";
+  controlsOff();
+  clearFX();
+  $("play").hidden = true;
+  $("replay").hidden = false;
+  $("sound").hidden = true;
+  text(
+    "cause",
+    hit.cause +
+      "  ·  " +
+      (hit.killer === 12 ? "Tank" : "Red " + (hit.killer - 5)) +
+      "  →  Unit " +
+      (victim.id + 1),
+  );
+  text(
+    "loss",
+    "Final hit −" +
+      hit.loss +
+      " HP  ·  " +
+      victim.recent.length +
+      (victim.recent.length === 1 ? " hit" : " hits") +
+      " in 5s",
+  );
+  $("replay").querySelector("i").style.transform = "scaleX(0)";
+  return true;
+}
+function finishReplay() {
+  if (!replay) return;
+  clearFX();
+  replay = null;
+  tape.reset();
+  state = "play";
+  acc = 0;
+  cameraSnap = true;
+  lowerBy = 0;
+  $("replay").hidden = true;
+  $("play").hidden = false;
+  $("sound").hidden = false;
+  const next = match.units.slice(0, 6).find((u) => u.hp > 0);
+  if (next) switchTo(next.id);
+  recapUntil = 0;
+  $("deathCard").hidden = true;
+  resetFPS();
+  if (match.winner >= 0) {
+    state = "outro";
+    phase = 0;
+    toast(match.winner ? "Round lost" : "Round won");
+  }
+}
+$("skipReplay").onclick = finishReplay;
+function drawReplay(dt) {
+  const clip = replay;
+  clip.elapsed += dt;
+  const pct = Math.min(1, clip.elapsed / clip.impact);
+  const frame = tape.at(Math.floor((tape.count - 1) * pct));
+  const killer = frame.units[clip.hit.killer],
+    victim = frame.units[clip.victim];
+  const blast = clip.hit.blast;
+  const from = blast ? clip.hit.source : killer;
+  const dx = victim.x - from.x,
+    dz = victim.y - from.y,
+    d = Math.max(1, Math.hypot(dx, dz));
+  const f = dx / d,
+    g = dz / d;
+  const y = floor(from) + (killer.tank ? 49 : killer.kneel ? 29 : 39);
+  const wall = !custom && props.children[0]?.children.find((n) => n.isGroup);
+  if (wall) wall.visible = true;
+  c.near = 2;
+  c.fov = blast ? 49 : clamp(60 - d * 0.039, 29, 59);
+  c.updateProjectionMatrix();
+  if (blast) {
+    c.position.set(from.x + 35, 213, from.y + 178);
+    c.lookAt(from.x + dx * 0.45, 12, from.y + dz * 0.45);
+  } else {
+    const back = 90 - 22 * pct,
+      x = from.x - f * back - g * 22,
+      z = from.y - g * back + f * 22;
+    const reach = cameraRoom(from, pt(x, z), y, y + 23);
+    c.position.set(
+      from.x + (x - from.x) * reach,
+      y + 23 * reach,
+      from.y + (z - from.y) * reach,
+    );
+    c.lookAt(victim.x, floor(victim) + (victim.kneel ? 21 : 28), victim.y);
+  }
+  c.updateMatrixWorld();
+  renderActors(dt * 0.77, frame);
+  const to = project(
+    victim.x,
+    victim.y,
+    floor(victim) + (victim.kneel ? 21 : 28),
+  );
+  const start = project(from.x, from.y, blast ? 5 : y);
+  const flight = clip.hit.flight;
+  if (blast && flight && pct < 1) {
+    const remaining = ((1 - pct) * (tape.count - 1)) / 30;
+    if (remaining < flight.total) {
+      const t = 1 - remaining / flight.total,
+        air = flight.type === "air";
+      const x = air ? from.x : flight.start.x * (1 - t) + from.x * t;
+      const z = air ? from.y : flight.start.y * (1 - t) + from.y * t;
+      const p = project(
+        x,
+        z,
+        air
+          ? remaining * 250
+          : 24 + (flight.type === "rocket" ? 0 : 85 * Math.sin(Math.PI * t)),
+      );
+      dot(p.x, p.y, 8, "#ff7022a0");
+      dot(p.x, p.y, 4, "#ffe181");
+      dot(start.x, start.y, 30, "#ff846f", 2);
+    }
+  }
+  if (to.x !== -10000) {
+    ctx.save();
+    if (pct >= 0.97 && start.x !== -10000) {
+      ctx.strokeStyle = "#ffd16e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (blast)
+        ctx.arc(
+          start.x,
+          start.y,
+          12 + Math.min(1, (clip.elapsed - clip.impact + 0.05) * 4) * 65,
+          0,
+          Math.PI * 2,
+        );
+      else {
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(to.x, to.y);
+      }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = pct >= 1 ? "#ff714d" : "#68deff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(to.x, to.y, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    label(pt(to.x, to.y - 26), "YOU", white, 12);
+    ctx.restore();
+  }
+  if (!clip.played && pct >= 1) {
+    clip.played = true;
+    sound(blast ? 5 : killer.gun, 0.58, 0.86);
+    if (blast) {
+      particle(from, floor(from) + 15, sphere, 0xffae45, 0.5, 18, 48, 0, 46, 0);
+      particle(
+        from,
+        floor(from) + 2,
+        ring,
+        0xffc559,
+        0.54,
+        6,
+        100,
+        0,
+        0,
+        0,
+        0,
+        true,
+      );
+      sun.position.set(from.x, 48, from.y);
+      sun.intensity = 55000;
+    } else particle(from, y, sphere, 0xffaf44, 0.14, 8, 1, 0, 0, 0);
+  }
+  $("replay").querySelector("i").style.transform =
+    "scaleX(" + Math.min(1, clip.elapsed / (clip.impact + 0.68)) + ")";
+  effects(dt);
+  drawShadows(actors);
+  r.render(s, c);
+  if (clip.elapsed >= clip.impact + 0.68) finishReplay();
+}
+
+function footsteps() {
+  if (!ac || muted) return;
+  for (const u of match.units) {
+    if (
+      u === me() ||
+      u.tank ||
+      u.hp <= 0 ||
+      !u.run ||
+      u.kneel ||
+      u.evade > 0 ||
+      u.dive > 0 ||
+      u.nextStep > match.time
+    )
+      continue;
+    u.nextStep = match.time + (u.sprint ? 0.21 : 0.32);
+    const d = dist(me(), u);
+    if (d < 230)
+      sound(
+        12,
+        (u.team ? 0.75 : 0.22) * (1 - d / 240),
+        0.9 + Math.random() * 0.2,
+        u,
+      );
+  }
+}
 function loop(now) {
   requestAnimationFrame(loop);
   let real = (now - last) / 1000,
@@ -2278,9 +2584,21 @@ function loop(now) {
   sideKick *= Math.exp(-dt * settle * 0.85);
   sideReturn *= Math.exp(-dt * 76);
   recoil = Math.max(0, kick - quick);
-  arm += (side - arm) * (1 - Math.exp(-dt * 15));
+  const cameraSide =
+    state === "play" && me().peeking
+      ? me().peek.kind === "LEFT"
+        ? -1
+        : me().peek.kind === "RIGHT"
+          ? 1
+          : side
+      : side;
+  arm += (cameraSide - arm) * (1 - Math.exp(-dt * 15));
   cameraReach += (1 - cameraReach) * (1 - Math.exp(-dt * 9));
   ctx.clearRect(0, 0, innerWidth, innerHeight);
+  if (replay) {
+    drawReplay(dt);
+    return;
+  }
   skyline.visible = shoulder && state !== "home";
   if (state === "home") {
     if (now - (loop.prev || 0) < 40) return;
@@ -2317,7 +2635,10 @@ function loop(now) {
     if (state === "play") {
       lowerBy += ((me().kneel ? 10 : 0) - lowerBy) * (1 - Math.exp(-dt * 15));
       if (mob) {
-        if (graphics.tick(real)) size();
+        if (sampleStart !== null) {
+          stats.record(real);
+          if (graphics.tick(real)) size();
+        }
       } else {
         frames++;
         elapsed += real;
@@ -2373,14 +2694,26 @@ function loop(now) {
           input.evade = "leap";
           input.leapYaw = yaw;
         }
+        const wasAlive = me().hp > 0;
         match.tick(1 / 30, input);
         input.evade = null;
         input.tapShot = false;
         acc -= 1 / 30;
         input.grenade = input.strike = input.reload = false;
+        tape.capture(match);
+        if (wasAlive && me().hp <= 0 && startReplay(me())) {
+          drawReplay(0);
+          return;
+        }
+        footsteps();
         if (me().hp <= 0) {
           let next = match.units.slice(0, 6).find((u) => u.hp > 0);
-          if (next) switchTo(next.id);
+          if (next) {
+            switchTo(next.id);
+            if (clock < recapUntil)
+              $("deathCard").firstElementChild.textContent +=
+                " · Now unit " + (next.id + 1);
+          }
         }
       }
       music.playbackRate =
@@ -2416,6 +2749,7 @@ function loop(now) {
     battle.traverse((o) => {
       o.castShadow = false;
     });
+  drawShadows(actors);
   r.render(s, c);
   if (state !== "home") recordFrame(now);
 }
@@ -2424,7 +2758,7 @@ soldiers()
     model = make;
     for (let i = 0; i < 12; i++) {
       let a = make(+(i >= 6));
-      shadow(a, 0.76 * 40, 0.45 * 40, 8, 5, 0.67);
+      a.add(new T.Group());
       a.children.unshift(a.children.pop());
       a.children[0].scale.setScalar(1 / 34);
       a.children[0].position.set(0, 0.04, 0);
@@ -2440,7 +2774,6 @@ soldiers()
     console.error(e);
     text("launch", "Load failed");
   });
-
 if (custom?.colors) {
   document.querySelector("#location h3").textContent =
     "My desk · " + custom.objects.length + " props";

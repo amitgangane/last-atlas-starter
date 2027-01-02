@@ -1,16 +1,31 @@
-# Last Atlas · Desk Division
+# Last Atlas · Desk Division · V5.9
 
-**[Play Last Atlas in your browser](https://last-atlas-v52-desk.vercel.app/multiview/)**
+**[Play the finished game](https://last-atlas-v52-desk.vercel.app/v59/)** · [Open the prompt guide](docs/PROMPT.md) · [Release v5.9.0](https://github.com/amitgangane/last-atlas-starter/releases/tag/v5.9.0)
 
-The live game features the reconstructed desk and animated soldiers. This starter includes toy soldiers so you can build your own version without the original assets.
+Build a 6v6 browser shooter around your desk. The public starter runs with a procedural demo desk and toy soldiers. The playable link shows the creator’s separate build with a photographed desk and animated characters. Those textures, character files and animation tracks are excluded here.
 
-Turn a desk into a miniature 6v6 browser shooter. Switch between third person and overhead, or build a version with your own desk footage and character.
+## Start with your own video
+
+1. Record a slow sweep from above and both sides. Hide documents, screens and faces.
+2. Attach your clip to a coding agent with video and local build support. Copy **section 1** of the [creator guide](docs/PROMPT.md). Review the map fit before gameplay.
+3. For the ready-made starter, follow the local setup below. Try [your own desk](docs/DESK.md) or [bring a GLB soldier](docs/SOLDIER.md). Both are optional.
+
+[Download the text guide](https://github.com/amitgangane/last-atlas-starter/releases/download/v5.9.0/Last-Atlas-Prompts.txt) · [Download the offline guide with copy buttons](https://github.com/amitgangane/last-atlas-starter/releases/download/v5.9.0/Last-Atlas-Prompts.html)
+
+The guide includes a combined prompt, six original steps, 51 follow-ups and a trailer prompt. The archive includes experiments that were dropped. Historical requests to publish apply only to the original project.
+
+## What changed in V5.9
+
+- **See what hit you.** The skippable kill cam shows the attacker, weapon and damage. Stereo effects follow the camera.
+- **Use cover.** Face an opponent near cover and stop moving. Aim or fire to peek when there is room. The simulation checks the path from the muzzle.
+- **Tune performance.** On touch devices, Pause → Display → Graphics offers Auto, Smooth and Sharp. Pause during play for frame timing and render resolution. Auto aims for 60 FPS. Results depend on the device.
+- **Reduce rendering work.** The renderer batches soldier shadows, reuses particles and simplifies small details on touch devices.
 
 ## [Try the automatic map maker](https://last-atlas-v52-desk.vercel.app/ai/scan.html)
 
 Choose a short overhead video, check the cover preview and tap **Play my map**. No corner selection or code required. Local builds include [scan.html](http://localhost:8080/scan.html). The default index opens the demo.
 
-The beta runs object detection and relative depth estimation in your browser, projects photo textures onto surfaces and falls back to simple color regions when needed. It works best with distinct objects on a plain desk. [Filming tips and limitations](docs/DESK.md).
+The hosted scanner is a separate prototype. The beta runs object detection and relative depth estimation in your browser, projects photo textures onto surfaces and falls back to simple color regions when needed. It works best with distinct objects on a plain desk. [Filming tips and limitations](docs/DESK.md).
 
 ## Play locally
 
